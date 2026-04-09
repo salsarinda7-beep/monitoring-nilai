@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<title>Monitoring Nilai Siswa</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+  font-family: 'Poppins', sans-serif;
+  margin: 0;
+  background: #f4f6fb;
+}
+
+/* NAVBAR */
+.navbar {
+  background: #667eea;
+  padding: 15px;
+  display: flex;
+  justify-content: center;
+  gap: 20px;
+}
+
+.navbar a {
+  color: white;
+  text-decoration: none;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.navbar a:hover {
+  text-decoration: underline;
+}
+
+/* PAGE */
+.page {
+  display: none;
+  padding: 30px;
+}
+
+.active {
+  display: block;
+}
+
+/* CARD */
+.card {
+  background: white;
+  padding: 20px;
+  border-radius: 12px;
+  margin-top: 20px;
+  box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+}
+
+h1, h3 {
+  color: #333;
+}
+
+/* TABLE */
+table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 20px;
+}
+
+th {
+  background: #667eea;
+  color: white;
+  padding: 10px;
+}
+
+td {
+  padding: 10px;
+  text-align: center;
+}
+
+tr:nth-child(even) {
+  background: #f2f2f2;
+}
+
+/* STATUS */
+.bahaya { color: red; font-weight: bold; }
+.warning { color: orange; font-weight: bold; }
+.aman { color: green; font-weight: bold; }
+</style>
+</head>
+
+<body>
+
+<!-- NAVBAR -->
+<div class="navbar">
+  <a onclick="showPage('home')">Home</a>
+  <a onclick="showPage('upload')">Upload Data</a>
+  <a onclick="showPage('faq')">FAQ</a>
+</div>
+
+<!-- HOME -->
+<div id="home" class="page active">
+  <h1>📊 Monitoring Nilai Siswa</h1>
+
+  <div class="card">
+    <h3>📌 Tentang Aplikasi</h3>
+    <p>
+      Aplikasi ini membantu guru memantau perkembangan nilai siswa secara otomatis.
+      Perubahan nilai akan dianalisis sehingga penurunan performa dapat segera terdeteksi.
+    </p>
+  </div>
+
+  <div class="card">
+    <h3>👩‍🏫 Manfaat Guru</h3>
+    <ul>
+      <li>Analisis nilai lebih cepat</li>
+      <li>Mendeteksi penurunan lebih dini</li>
+      <li>Mendukung keputusan berbasis data</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>🎓 Manfaat Siswa</h3>
+    <ul>
+      <li>Mendapat perhatian lebih cepat</li>
+      <li>Meningkatkan motivasi belajar</li>
+      <li>Mencegah learning loss</li>
+    </ul>
+  </div>
+</div>
+
+<!-- UPLOAD -->
+<div id="upload" class="page">
+  <h1>📥 Upload Data Nilai</h1>
+
+  <input type="file" id="fileInput">
+
+  <table id="tabel">
+    <thead>
+      <tr>
+        <th>Nama</th>
+        <th>Rata-rata</th>
+        <th>Selisih</th>
+        <th>Tren</th>
+        <th>Status</th>
+      </tr>
+    </thead>
+    <tbody></tbody>
+  </table>
+
+  <canvas id="chart"></canvas>
+
+  <div class="card" id="kesimpulan"></div>
+  <div class="card" id="rekomendasi"></div>
+</div>
+
+<!-- FAQ -->
+<div id="faq" class="page">
+  <h1>❓ FAQ</h1>
+
+  <div class="card">
+    <h3>Bagaimana cara menggunakan aplikasi ini?</h3>
+    <p>Upload file Excel dengan format: Nama, U1, U2, U3, U4, U5.</p>
+  </div>
+
+  <div class="card">
+    <h3>Apa arti status?</h3>
+    <ul>
+      <li><b>Aman</b> → Nilai stabil</li>
+      <li><b>Warning</b> → Mulai menurun</li>
+      <li><b>Bahaya</b> → Turun drastis</li>
+    </ul>
+  </div>
+
+  <div class="card">
+    <h3>Apakah ini AI?</h3>
+    <p>
+      Sistem menggunakan analisis berbasis data untuk memberikan rekomendasi otomatis kepada guru.
+    </p>
+  </div>
+</div>
+
+<script>
+function showPage(pageId){
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById(pageId).classList.add('active');
+}
+
+let chart;
+
+document.getElementById('fileInput').addEventListener('change', function(e){
+  const reader = new FileReader();
+
+  reader.onload = function(e){
+    const data = new Uint8Array(e.target.result);
+    const workbook = XLSX.read(data,{type:'array'});
+    const sheet = workbook.Sheets[workbook.SheetNames[0]];
+    const json = XLSX.utils.sheet_to_json(sheet);
+
+    proses(json);
+  };
+
+  reader.readAsArrayBuffer(e.target.files[0]);
+});
+
+function proses(data){
+  const tbody = document.querySelector("#tabel tbody");
+  tbody.innerHTML="";
+
+  let total=0, turun=0;
+  let labels=[], nilai=[];
+
+  data.forEach(s=>{
+    let rata=(s.U1+s.U2+s.U3+s.U4+s.U5)/5;
+    let selisih=s.U5-s.U1;
+
+    let status="", kelas="";
+
+    if(selisih<=-10){status="Bahaya";kelas="bahaya";turun++;}
+    else if(selisih<=-5){status="Warning";kelas="warning";}
+    else{status="Aman";kelas="aman";}
+
+    total+=rata;
+    labels.push(s.Nama);
+    nilai.push(rata);
+
+    tbody.innerHTML+=`
+    <tr>
+    <td>${s.Nama}</td>
+    <td>${rata.toFixed(1)}</td>
+    <td>${selisih}</td>
+    <td>${selisih<-10?"Turun Tajam":"Normal"}</td>
+    <td class="${kelas}">${status}</td>
+    </tr>`;
+  });
+
+  if(chart) chart.destroy();
+  chart=new Chart(document.getElementById("chart"),{
+    type:'bar',
+    data:{labels:labels,datasets:[{label:'Nilai',data:nilai}]}
+  });
+
+  let rataKelas=total/data.length;
+
+  document.getElementById("kesimpulan").innerHTML=
+  `<h3>Kesimpulan</h3>
+  <p>Rata-rata kelas ${rataKelas.toFixed(1)} dengan ${turun} siswa mengalami penurunan.</p>`;
+
+  let rekom=turun>data.length/2?
+  "Perlu evaluasi metode pembelajaran.":
+  turun>0?
+  "Perlu pendampingan beberapa siswa.":
+  "Pembelajaran berjalan baik.";
+
+  document.getElementById("rekomendasi").innerHTML=
+  `<h3>Rekomendasi</h3><p>${rekom}</p>`;
+}
+</script>
+
+</body>
+</html>
